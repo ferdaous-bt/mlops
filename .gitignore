@@ -8,3 +8,7 @@ mlflow.db-shm
 mlflow.db-wal
 __pycache__/
 *.pyc
+model/
+model/
+model/
+token

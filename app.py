@@ -1,4 +1,4 @@
-# ===== 1. Importer les bibliothèques =====
+import os
 from typing import Literal
 
 import mlflow
@@ -7,15 +7,20 @@ import pandas as pd
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-# ===== 2. Créer l'application =====
+# 1. Créer l'application
 app = FastAPI(title="API Churn")
 
-# ===== 3. Charger le modèle une seule fois =====
-mlflow.set_tracking_uri("sqlite:///mlflow.db")
-model = mlflow.sklearn.load_model("models:/churn-model@champion")
+# 2. Configuration
+TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db")
+MODEL_URI = os.getenv("MODEL_URI", "models:/churn-model@champion")
+
+# 3. Charger le modèle une seule fois au lancement
+mlflow.set_tracking_uri(TRACKING_URI)
+model = mlflow.sklearn.load_model(MODEL_URI)
+print(f"Modèle chargé depuis : {MODEL_URI}")
 
 
-# ===== 4. Décrire les données attendues =====
+# 4. Décrire les données attendues
 class Client(BaseModel):
     age: int
     salaire: float
@@ -24,32 +29,28 @@ class Client(BaseModel):
     consommation: float
 
 
-# ===== 5. Vérifier que l'API fonctionne =====
+# 5. Vérifier que l'API fonctionne
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
 
-# ===== 6. Prédire le départ d'un client =====
+# 6. Prédire le churn
 @app.post("/predict")
 def predict(client: Client):
-    # Transformer les données en tableau d'une ligne
     ligne = pd.DataFrame([client.model_dump()])
 
-    # Encoder l'abonnement en colonnes contenant 0 ou 1
     ligne = pd.get_dummies(
         ligne,
         columns=["abonnement"],
         dtype=int,
     )
 
-    # Retrouver les colonnes et l'ordre utilisés à l'entraînement
     ligne = ligne.reindex(
         columns=model.feature_names_in_,
         fill_value=0,
     )
 
-    # Prédire : 1 = part, 0 = reste
     resultat = int(model.predict(ligne)[0])
 
     return {
@@ -60,3 +61,10 @@ def predict(client: Client):
             else "Le client reste"
         ),
     }
+
+
+# 7. Lancer avec : python main.py
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8000)
